@@ -15,9 +15,8 @@
 #define NRF_MISO 19
 #define NRF_MOSI 23
 
-#define NRF_TX_MODE 0  // NRF works as a transmitter
-#define NRF_RX_MODE 1  // NRF works as a receiver
-#define NRF_SP_MODE 2  // NRF works as a continuous carier transmitter (no modulation)
+#define NRF_RX_TX_MODE false  // NRF works as a transreceiver
+#define NRF_SP_MODE true  // NRF works as a continuous carier transmitter (no modulation)
 
 // extern SPIClass vspi;
 extern RF24 radio_01;

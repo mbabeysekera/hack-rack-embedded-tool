@@ -25,8 +25,20 @@ void setup() {
 }
 
 void loop() {
-  gpsRead();
-  float payload = 0.0f;
-  broadcastNRFData(&payload, sizeof(payload));
-  delay(2000);
+  sysCmdHandler();
+  if (sysInfoUpdate) sysInfo();
+  if (gpsStatus) gpsRead();
+  if (gsmStatus == 1) {
+    gsmEnableRadio();
+    gsmStatus = 2; // Handover GSM handling to the system
+  } else if (gsmStatus == 2) {
+    gsmSigStrength = gsmGetSignalStrength();
+    if ( gsmSigStrength < 99 && gsmSigStrength > 0) {
+      sysInfoUpdate = true;
+    }
+  }
+
+  // float payload = 0.02f;
+  // broadcastNRFData(&payload, sizeof(payload));
+  delay(1000);
 }

@@ -23,6 +23,13 @@
 #define ST7735_YELLOW 0xFFE0
 #define ST7735_WHITE 0xFFFF
 
+#define SYS_MODE_DEFAULT      0
+#define SYS_MODE_RF_TX        1
+#define SYS_MODE_RF_RX        2
+#define SYS_MODE_GSM          3
+#define SYS_MODE_WIFI_JAMMER  4
+#define SYS_MODE_BLE_JAMMER   5
+
 #define SDA_PIN 21
 #define SCL_PIN 22
 

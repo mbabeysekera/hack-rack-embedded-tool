@@ -9,7 +9,7 @@
 #endif
 
 void initPCF8574();
-void writePCF8574(const char byte);
+void writePCF8574(const char data);
 void updatePCF8574();
 void writePCF8574Pin(uint8_t pinNumber, bool state);
 

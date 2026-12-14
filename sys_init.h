@@ -10,6 +10,23 @@
 
 extern SPIClass hspi;
 extern Adafruit_ST7735 tft;
+extern uint8_t currMode;
+
+extern String sysMode;
+extern String sysCmd;
+extern String cmdToExec;
+
+extern bool pcConnected;
+extern bool wifiConnected;
+extern bool sysInfoUpdate;
+
+extern uint8_t gpsStatus;
+extern uint8_t gsmStatus;
+extern uint8_t nrfStatus;
+extern uint8_t wifiStatus;
+extern uint8_t bleStatus;
+
+extern uint8_t gsmSigStrength;
 
 typedef enum {
   INFO = 0,
@@ -19,8 +36,13 @@ typedef enum {
 
 void sysInit();
 void sysDisplayInfo();
+void sysInfo();
 void sysMessagePrint(uint16_t color, const char* message);
 void sysLogFormatter(uint16_t color, const char* messageType, const char* message);
 void sysLogger(LogType type, const char* message);
+void sysCmdHandler();
+void sysCmdExecutor();
+void sysGPSHandler();
+void sysGSMHandler();
 
 #endif

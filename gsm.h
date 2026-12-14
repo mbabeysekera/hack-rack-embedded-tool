@@ -16,13 +16,15 @@
 #define GSM_SIM_STATUS          "AT+CPIN?"
 #define GSM_GET_SIGNAL_STRENGTH "AT+CSQ"
 
+extern uint8_t signalStrength;
+
 bool gsmWriteAndValidateResponse(const char* command, const char* response);
 int8_t gsmWrite(const char* command);
 void gsmRead();
 void gsmIsReady();
 void gsmStopCommandEcho();
 void gsmGetSIMStatus();
-void gsmGetSignalStrength();
+uint8_t gsmGetSignalStrength();
 void gsmDisable();
 void gsmEnableRadio();
 void gsmEnableFlightMode();

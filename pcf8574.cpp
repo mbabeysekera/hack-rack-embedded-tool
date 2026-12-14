@@ -2,9 +2,9 @@
 
 uint8_t pcf8574State = 0x00;
 
-void writePCF8574(const char byte) {
+void writePCF8574(const char data) {
   Wire.beginTransmission(PCF8574_ADDR);
-  Wire.write(byte);
+  Wire.write(data);
   Wire.endTransmission();
 }
 

@@ -100,7 +100,19 @@ void gsmGetSIMStatus() {
   gsmWrite(GSM_SIM_STATUS);
 }
 
-void gsmGetSignalStrength() {
+uint8_t gsmGetSignalStrength() {
   sysLogger(INFO, "GSM signal strength");
   gsmWrite(GSM_GET_SIGNAL_STRENGTH);
+  const char* csqPtr = strstr(gsm_rx_buffer, "+CSQ:");
+  if (csqPtr == NULL) return 0;
+  uint8_t signalStrength = 0;
+  // %hhu safely writes 1 byte into uint8_t without stack corruption
+  if (sscanf(csqPtr, "+CSQ: %hhu,", &signalStrength) == 1) {
+    // 99 indicates unknown/no signal on SIM800
+    if (signalStrength == 99 || signalStrength > 31) {
+      return 0;
+    }
+    return signalStrength;
+  }
+  return 0;
 }

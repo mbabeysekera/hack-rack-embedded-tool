@@ -122,7 +122,6 @@ void sysCmdHandler() {
       cmdToExec = sysCmd.substring(7);
       sysCmdExecutor();
       sysLogger(INFO, cmdToExec.c_str());
-      Serial.println(cmdToExec);
     }
     Serial.println("OK");
   }
@@ -148,11 +147,9 @@ void sysGPSHandler() {
   if (gpsCommand == "ENABLE") {
     gpsStatus = 1;
     sysLogger(INFO, "GPS Enabled");
-    Serial.println("GPS Enabled");
   } else if (gpsCommand == "DISABLE") {
     gpsStatus = 0;
     sysLogger(INFO, "GPS Disabled");
-    Serial.println("GPS Disabled");
   }
 }
 
@@ -161,10 +158,8 @@ void sysGSMHandler() {
   if (gsmCommand == "ENABLE") {
     gsmStatus = 1;
     sysLogger(INFO, "GSM Enabled");
-    Serial.println("GSM Enabled");
   } else if (gsmCommand == "DISABLE") {
     gsmStatus = 0;
     sysLogger(INFO, "GSM Disabled");
-    Serial.println("GSM Disabled");
   }
 }

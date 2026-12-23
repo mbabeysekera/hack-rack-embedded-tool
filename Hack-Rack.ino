@@ -11,6 +11,8 @@
 
 const uint8_t address[] = "node0";
 
+uint8_t counter = 0;
+
 void setup() {
   sysInit();
   sysDisplayInfo();
@@ -33,11 +35,14 @@ void loop() {
     gsmStatus = 2; // Handover GSM handling to the system
   } else if (gsmStatus == 2) {
     gsmSigStrength = gsmGetSignalStrength();
+    counter++;
     if ( gsmSigStrength < 99 && gsmSigStrength > 0) {
       sysInfoUpdate = true;
     }
   }
-
+  if (counter == 10) {
+    gsmSendSMS("+94716629355", "test message");
+  }
   // float payload = 0.02f;
   // broadcastNRFData(&payload, sizeof(payload));
   delay(1000);

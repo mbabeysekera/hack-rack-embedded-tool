@@ -2,6 +2,7 @@
 #include "gps.h"
 #include "gsm.h"
 #include "nrf_node.h"
+#include "wifi_portal.h"
 
 static uint8_t displayLinesCounter = 68;
 
@@ -240,10 +241,16 @@ void sysBLEHandler() {
 }
 
 void sysWiFiHandler() {
-  // Out of scope for this learning build: a working 2.4 GHz Wi-Fi "jammer"
-  // on the ESP32 means flooding 802.11 deauth frames at other people's
-  // networks -- a targeted protocol denial-of-service, not the physical-
-  // layer carrier behaviour this project is for. Left unimplemented on
-  // purpose.
-  sysLogger(WARN, "WiFi mode: out of scope");
+  // Wi-Fi provisioning portal control. Credentials are set via the web page
+  // (AP "Cygnuz-RFX-Setup"); serial only reports status and clears creds.
+  // Note: no jammer here -- a 2.4 GHz jam drops this link, so jamming stays on
+  // the nRF (BLE_/NRF_) serial commands.
+  String wifiCommand = cmdToExec.substring(5);  // strip "WiFi_"
+  if (wifiCommand == "STATUS") {
+    wifiPortalStatus();
+  } else if (wifiCommand == "FORGET") {
+    wifiPortalForget();
+  } else {
+    sysLogger(WARN, "WiFi: STATUS|FORGET");
+  }
 }

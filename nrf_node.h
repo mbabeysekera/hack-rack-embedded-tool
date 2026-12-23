@@ -33,11 +33,24 @@
 #define NRF_BLE_ADV38_CH 26
 #define NRF_BLE_ADV39_CH 80
 
-// Sweep retune strategy. 0 = fast retune via setChannel() (default); if a
-// bench/SDR check shows the carrier does not move, set to 1 to fully
-// stop+restart const-carrier on every hop (slower, but unambiguous).
+// Sweep retune strategy.
+//   0 = continuous carrier, retune via setChannel() with a per-hop dwell
+//       (default). The carrier is started ONCE and stays powered; each hop
+//       just rewrites RF_CH and dwells so the PLL settles (~130us) and the
+//       channel actually radiates. No power-down between hops.
+//   1 = stop+restart const-carrier on every hop. Correct but slow: RF24's
+//       stopConstCarrier() powers the chip down and startConstCarrier() never
+//       powers it back up, so this path must powerUp() itself (done below),
+//       and the ~5ms power-up delay makes the sweep too slow to be useful.
 #ifndef NRF_SWEEP_RESTART
 #define NRF_SWEEP_RESTART 0
+#endif
+
+// Dwell per hop (ms): how long each channel radiates before the next hop.
+// Must exceed the PLL settle time (~130us); a couple of ms gives a clean
+// carrier and a fast enough revisit across the band.
+#ifndef NRF_SWEEP_DWELL_MS
+#define NRF_SWEEP_DWELL_MS 3
 #endif
 
 typedef enum {

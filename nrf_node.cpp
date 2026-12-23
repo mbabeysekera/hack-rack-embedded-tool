@@ -138,19 +138,27 @@ void nrfSweepStep() {
   uint8_t c3 = NRF_BAND3_BASE + nrfSweepOffset;
 
 #if NRF_SWEEP_RESTART
-  // Unambiguous but slow: fully restart the carrier on each hop.
+  // Fully restart the carrier on each hop. stopConstCarrier() powers the chip
+  // down and startConstCarrier() does NOT power it back up, so powerUp() here
+  // is mandatory or every hop after the first emits nothing.
   radio_01.stopConstCarrier();
+  radio_01.powerUp();
   radio_01.startConstCarrier(nrfPaLevel(), c1);
   radio_02.stopConstCarrier();
+  radio_02.powerUp();
   radio_02.startConstCarrier(nrfPaLevel(), c2);
   radio_03.stopConstCarrier();
+  radio_03.powerUp();
   radio_03.startConstCarrier(nrfPaLevel(), c3);
 #else
-  // Fast retune: just move RF_CH while the carrier keeps running.
+  // Continuous carrier: just move RF_CH, carrier stays powered the whole time.
   radio_01.setChannel(c1);
   radio_02.setChannel(c2);
   radio_03.setChannel(c3);
 #endif
+  // Dwell so the PLL settles (~130us) and the channel actually radiates
+  // before the next hop. Without this the carrier never produces clean output.
+  delay(NRF_SWEEP_DWELL_MS);
 
   nrfSweepOffset++;
   if (nrfSweepOffset >= NRF_BAND_WIDTH) nrfSweepOffset = 0;

@@ -122,31 +122,80 @@ uint8_t gsmGetSignalStrength() {
   return 0;
 }
 
-void gsmSendSMS(const char* number, const char* message) {
-  gsmIsReady();
-  gsmSetTextMode();
-  char cmdBuf[40];
-  snprintf(cmdBuf, sizeof(cmdBuf), "AT+CMGS=\"%s\"", number);
+// Poll AT+CREG? until the modem reports it is registered on a network
+// (stat 1 = registered home, stat 5 = registered roaming). Returns false
+// on timeout. Without this, an SMS issued before registration completes
+// fails with a +CMS ERROR / timeout -- the original failure symptom.
+bool gsmWaitForNetwork(uint32_t timeoutMs) {
+  uint32_t timeStart = millis();
+  while (millis() - timeStart < timeoutMs) {
+    gsmWrite(GSM_NETWORK_REG);
+    const char* p = strstr(gsm_rx_buffer, "+CREG:");
+    if (p != NULL) {
+      int n = 0, stat = 0;
+      if (sscanf(p, "+CREG: %d,%d", &n, &stat) == 2 && (stat == 1 || stat == 5)) {
+        sysLogger(INFO, "GSM registered");
+        return true;
+      }
+    }
+    delay(1000);
+  }
+  sysLogger(ERR, "GSM reg timeout");
+  return false;
+}
 
-  if (!gsmWriteAndValidateResponse(cmdBuf, ">")) {
-    sysLogger(ERR, "SMS prompt not received");
+// If the last response carried a +CMS/+CME ERROR code, surface it so the
+// real failure reason is visible instead of a bare "error".
+void gsmLogModemError() {
+  const char* p = strstr(gsm_rx_buffer, "+CMS ERROR:");
+  if (p == NULL) p = strstr(gsm_rx_buffer, "+CME ERROR:");
+  if (p == NULL) return;
+  char buf[48];
+  snprintf(buf, sizeof(buf), "%.40s", p);
+  char* nl = strpbrk(buf, "\r\n");
+  if (nl != NULL) *nl = '\0';
+  sysLogger(ERR, buf);
+}
+
+void gsmSendSMS(const char* number, const char* message) {
+  sysLogger(INFO, "SMS: preparing");
+
+  // SMS needs the RF stack up and the modem registered on a network.
+  gsmEnableRadio();  // CFUN=1 (undo flight mode if it was set)
+  if (!gsmWaitForNetwork(GSM_REG_TIMEOUT)) {
+    sysLogger(ERR, "SMS: no network");
     return;
   }
 
-  // Build message body + Ctrl+Z (0x1A)
-  char msgBuf[162];  // 160 chars max for standard SMS + 0x1A + '\0'
+  if (!gsmWriteAndValidateResponse(GSM_TEXT_MODE, "OK")) {
+    sysLogger(ERR, "SMS: txt mode fail");
+    gsmLogModemError();
+    return;
+  }
+
+  char cmdBuf[40];
+  snprintf(cmdBuf, sizeof(cmdBuf), "AT+CMGS=\"%s\"", number);
+  if (!gsmWriteAndValidateResponse(cmdBuf, ">")) {
+    sysLogger(ERR, "SMS: no '>' prompt");
+    gsmLogModemError();
+    return;
+  }
+
+  // Message body terminated by Ctrl+Z (0x1A). 160 chars max for a standard
+  // single-segment SMS, + the terminator + '\0'.
+  char msgBuf[162];
   snprintf(msgBuf, sizeof(msgBuf), "%s\x1A", message);
 
   if (gsmWrite(msgBuf) <= 0) {
-    sysLogger(ERR, "SMS send failed");
+    sysLogger(ERR, "SMS: send timeout");
     return;
   }
 
-  if (strstr(gsm_rx_buffer, "+CMGS:") != NULL || strstr(gsm_rx_buffer, "OK\r\n") != NULL) {
-    sysLogger(INFO, "SMS sent successfully");
+  if (strstr(gsm_rx_buffer, "+CMGS:") != NULL) {
+    sysLogger(INFO, "SMS: sent OK");
     return;
   }
 
-  sysLogger(ERR, "SMS send error");
-  return;
+  sysLogger(ERR, "SMS: send error");
+  gsmLogModemError();
 }

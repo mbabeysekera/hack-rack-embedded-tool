@@ -1,3 +1,6 @@
+#ifndef NRF_NODE_h_
+#define NRF_NODE_h_
+
 #include <Arduino.h>
 #include <SPI.h>
 #include "RF24.h"
@@ -18,7 +21,32 @@
 #define NRF_RX_TX_MODE false  // NRF works as a transreceiver
 #define NRF_SP_MODE true  // NRF works as a continuous carier transmitter (no modulation)
 
-// extern SPIClass vspi;
+// --- 2.4 GHz channel map (nRF channel = freqMHz - 2400) -----------------
+// Usable 2.4 GHz ISM band for the nRF24 spans channels 0..83 (2400..2483 MHz).
+// BLE occupies 2402..2480 MHz => nRF channels 2..80.
+#define NRF_SWEEP_LOW   0    // lowest channel of the coordinated sweep
+#define NRF_SWEEP_HIGH  80   // highest channel of the coordinated sweep
+
+// BLE advertising channels expressed as nRF channel numbers:
+//   adv 37 = 2402 MHz -> ch 2 ,  adv 38 = 2426 MHz -> ch 26 ,  adv 39 = 2480 MHz -> ch 80
+#define NRF_BLE_ADV37_CH 2
+#define NRF_BLE_ADV38_CH 26
+#define NRF_BLE_ADV39_CH 80
+
+// Sweep retune strategy. 0 = fast retune via setChannel() (default); if a
+// bench/SDR check shows the carrier does not move, set to 1 to fully
+// stop+restart const-carrier on every hop (slower, but unambiguous).
+#ifndef NRF_SWEEP_RESTART
+#define NRF_SWEEP_RESTART 0
+#endif
+
+typedef enum {
+  NRF_MODE_IDLE    = 0,  // radios initialised, not transmitting a carrier
+  NRF_MODE_SWEEP   = 1,  // all 3 radios sweeping contiguous sub-bands
+  NRF_MODE_BLE_ADV = 2,  // 3 radios parked on BLE adv channels 37/38/39
+  NRF_MODE_CARRIER = 3,  // single radio (radio_02) static carrier
+} NrfCarrierMode;
+
 extern RF24 radio_01;
 extern RF24 radio_02;
 extern RF24 radio_03;
@@ -28,3 +56,14 @@ bool initNRFNodes(uint8_t power, uint8_t payloadSize);
 void setNRFNetwork(const uint8_t* address);
 void setNRFNetwork(uint8_t pipe, const uint8_t* address);
 bool broadcastNRFData(const void* dataBuffer, uint8_t length);
+
+// --- coordinated multi-module carrier functions -------------------------
+void nrfStartSweep();              // 3 radios, contiguous sub-bands, hopping
+void nrfStartBleAdv();             // 3 radios parked on BLE adv 37/38/39
+void nrfStartCarrier(uint8_t ch);  // single radio_02 static carrier on ch
+void nrfSweepStep();               // advance one hop (no-op unless sweeping)
+void nrfStopCarrier();             // stop all carriers, return radios to standby
+bool nrfCarrierActive();           // true while any carrier mode is running
+NrfCarrierMode nrfGetMode();
+
+#endif

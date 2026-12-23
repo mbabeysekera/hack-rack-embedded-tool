@@ -45,20 +45,20 @@ void ingestGPSBytes(char byte) {
     return;
   }
   if (nmeaFieldCounter == 3 && isNMEAString == true) {
-    gpsAttr.latitude[arrayIdx] = byte;
-    arrayIdx++;
-    gpsAttr.latitude[arrayIdx] = '\0';
-    if (arrayIdx == sizeof(gpsAttr.latitude)) {
-      arrayIdx = 0;
+    // Keep one slot for the NUL terminator: valid data indices are
+    // 0 .. sizeof-2, so the terminator write at [arrayIdx] stays in bounds.
+    if (arrayIdx < sizeof(gpsAttr.latitude) - 1) {
+      gpsAttr.latitude[arrayIdx] = byte;
+      arrayIdx++;
+      gpsAttr.latitude[arrayIdx] = '\0';
     }
     return;
   }
   if (nmeaFieldCounter == 5 && isNMEAString == true) {
-    gpsAttr.longitude[arrayIdx] = byte;
-    arrayIdx++;
-    gpsAttr.longitude[arrayIdx] = '\0';
-    if (arrayIdx == sizeof(gpsAttr.longitude)) {
-      arrayIdx = 0;
+    if (arrayIdx < sizeof(gpsAttr.longitude) - 1) {
+      gpsAttr.longitude[arrayIdx] = byte;
+      arrayIdx++;
+      gpsAttr.longitude[arrayIdx] = '\0';
     }
     return;
   }

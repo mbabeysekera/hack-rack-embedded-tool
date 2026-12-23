@@ -28,7 +28,7 @@ int8_t gsmWrite(const char* command) {
       gsm_rx_buffer[tempIndex] = '\0';
     }
 
-    if (tempIndex > 0 && (strstr(gsm_rx_buffer, "OK\r\n") != NULL || strstr(gsm_rx_buffer, "ERROR\r\n") != NULL)) {
+    if (tempIndex > 0 && (strstr(gsm_rx_buffer, "OK\r\n") != NULL || strstr(gsm_rx_buffer, "ERROR\r\n") != NULL || strstr(gsm_rx_buffer, ">") != NULL)) {
       break;
     }
     delay(1);
@@ -75,6 +75,11 @@ void gsmIsReady() {
   sysLogger(ERR, "GSM module timeout!");
 }
 
+void gsmSetTextMode() {
+  sysLogger(INFO, "GSM set txt mode");
+  gsmWrite(GSM_TEXT_MODE);
+}
+
 void gsmStopCommandEcho() {
   sysLogger(INFO, "GSM echo stopped");
   gsmWrite("ATE0");
@@ -115,4 +120,33 @@ uint8_t gsmGetSignalStrength() {
     return signalStrength;
   }
   return 0;
+}
+
+void gsmSendSMS(const char* number, const char* message) {
+  gsmIsReady();
+  gsmSetTextMode();
+  char cmdBuf[40];
+  snprintf(cmdBuf, sizeof(cmdBuf), "AT+CMGS=\"%s\"", number);
+
+  if (!gsmWriteAndValidateResponse(cmdBuf, ">")) {
+    sysLogger(ERR, "SMS prompt not received");
+    return;
+  }
+
+  // Build message body + Ctrl+Z (0x1A)
+  char msgBuf[162];  // 160 chars max for standard SMS + 0x1A + '\0'
+  snprintf(msgBuf, sizeof(msgBuf), "%s\x1A", message);
+
+  if (gsmWrite(msgBuf) <= 0) {
+    sysLogger(ERR, "SMS send failed");
+    return;
+  }
+
+  if (strstr(gsm_rx_buffer, "+CMGS:") != NULL || strstr(gsm_rx_buffer, "OK\r\n") != NULL) {
+    sysLogger(INFO, "SMS sent successfully");
+    return;
+  }
+
+  sysLogger(ERR, "SMS send error");
+  return;
 }

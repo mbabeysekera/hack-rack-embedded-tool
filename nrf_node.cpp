@@ -122,6 +122,11 @@ void nrfStartSweep() {
     sysLogger(ERR, "NRF not ready");
     return;
   }
+  // startConstCarrier() never powers the chip up, and a previous STOP left it
+  // powered down -- so re-power before starting or only the first run emits.
+  radio_01.powerUp();
+  radio_02.powerUp();
+  radio_03.powerUp();
   radio_01.startConstCarrier(nrfPaLevel(), NRF_BAND1_BASE);
   radio_02.startConstCarrier(nrfPaLevel(), NRF_BAND2_BASE);
   radio_03.startConstCarrier(nrfPaLevel(), NRF_BAND3_BASE);
@@ -171,6 +176,10 @@ void nrfStartBleAdv() {
   }
   // Park one radio on each BLE advertising channel (37/38/39). Static, no
   // hopping -- shows the simplest "one module per channel" coordination.
+  // Re-power first: a previous STOP powered the chips down (see nrfStartSweep).
+  radio_01.powerUp();
+  radio_02.powerUp();
+  radio_03.powerUp();
   radio_01.startConstCarrier(nrfPaLevel(), NRF_BLE_ADV37_CH);
   radio_02.startConstCarrier(nrfPaLevel(), NRF_BLE_ADV38_CH);
   radio_03.startConstCarrier(nrfPaLevel(), NRF_BLE_ADV39_CH);
@@ -187,6 +196,7 @@ void nrfStartCarrier(uint8_t ch) {
   // Single-module reference carrier on radio_02 only.
   radio_01.ce(LOW);
   radio_03.ce(LOW);
+  radio_02.powerUp();  // re-power: a previous STOP powered it down
   radio_02.startConstCarrier(nrfPaLevel(), ch);
   nrfCarrierMode = NRF_MODE_CARRIER;
   sysLogger(WARN, "NRF carrier ON");

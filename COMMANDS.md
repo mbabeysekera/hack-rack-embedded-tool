@@ -68,11 +68,31 @@ AT+CMD=GSM_AT=AT+CREG?
 | `AT+CMD=BLE_SWEEP` | 3-radio continuous carrier sweep across the 2.4 GHz band |
 | `AT+CMD=BLE_STOP` | Stops all carriers, radios back to standby |
 
-## WiFi
+## WiFi — provisioning portal
+
+The device hosts a Wi-Fi setup page so no SSID/password is hard-coded.
+
+**Provisioning (from a phone/laptop):**
+
+1. Join the Wi-Fi network **`Cygnuz-RFX-Setup`** (WPA2 password **`cygnuzrfx`**).
+2. A captive page opens automatically; or browse to **`http://192.168.4.1`**.
+3. Pick your network (scanned list) or type the SSID, enter the password, and
+   **Save & Connect**. Credentials are stored in NVS and reused on every boot.
+4. The device joins as a station (AP + STA run together); the obtained IP is
+   logged and shown on the TFT.
+
+**Serial side:**
 
 | Send | Does |
 |------|------|
-| `AT+CMD=WiFi_*` | Stub — logs "WiFi mode: out of scope" (intentionally not implemented) |
+| `AT+CMD=WiFi_STATUS` | Logs STA status (SSID + IP, or "not connected") and the AP IP |
+| `AT+CMD=WiFi_FORGET` | Clears the saved credentials and drops the STA link |
+
+> HTTP only — the setup AP's WPA2 encrypts the link while you enter credentials,
+> which is sufficient for this local/bench tool; no TLS.
+> The nRF jammer is intentionally **not** controlled from the web page: a
+> 2.4 GHz jam knocks out this same Wi-Fi link, so jamming stays on the serial
+> `NRF_` / `BLE_` commands.
 
 ---
 

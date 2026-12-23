@@ -8,6 +8,7 @@
 #include "gps.h"
 #include "gsm.h"
 #include "nrf_node.h"
+#include "wifi_portal.h"
 
 const uint8_t address[] = "node0";
 
@@ -22,6 +23,8 @@ void setup() {
 
   initNRFNodes(RF24_PA_MAX, 4);
   setNRFNetwork(address);
+
+  wifiPortalBegin();  // setup AP + connect to saved network + serve config page
   sysInfoUpdate = true;
 }
 
@@ -35,8 +38,10 @@ void loop() {
   if (nrfCarrierActive()) {
     nrfSweepStep();
     if (sysInfoUpdate) sysInfo();
-    return;
+    return;  // jamming also kills our own Wi-Fi link, so the portal is idle here
   }
+
+  wifiPortalLoop();  // service captive-DNS + HTTP (only when not jamming)
 
   // GSM state machine (non-blocking apart from the AT round-trips).
   if (gsmStatus == 1) {

@@ -2,7 +2,7 @@
 
 static char gsm_rx_buffer[GSM_RX_BUFFER_SIZE];
 
-int8_t gsmWrite(const char* command) {
+static int8_t gsmWriteCore(const char* command, uint32_t timeoutMs, bool verbose) {
   uint8_t tempIndex = 0;
 
   busSelect(GSM_BUS);
@@ -16,11 +16,11 @@ int8_t gsmWrite(const char* command) {
   Serial2.println(command);
   unsigned long timeStart = millis();
 
-  while (millis() - timeStart < GSM_CMD_TIMEOUT) {
+  while (millis() - timeStart < timeoutMs) {
     while (Serial2.available()) {
       if (tempIndex >= (GSM_RX_BUFFER_SIZE - 1)) {
         busControl(BUS_DISABLE);
-        sysLogger(ERR, "GSM exceeded buffer");
+        if (verbose) sysLogger(ERR, "GSM exceeded buffer");
         return -1;
       }
       gsm_rx_buffer[tempIndex] = Serial2.read();
@@ -35,12 +35,37 @@ int8_t gsmWrite(const char* command) {
   }
   busControl(BUS_DISABLE);
   if (tempIndex == 0) {
-    sysLogger(ERR, "GSM response timeout");
+    if (verbose) sysLogger(ERR, "GSM response timeout");
     return 0;
   }
-  Serial.println(gsm_rx_buffer);
-  Serial.flush();
+  if (verbose) {
+    Serial.println(gsm_rx_buffer);
+    Serial.flush();
+  }
   return 1;
+}
+
+int8_t gsmWrite(const char* command) {
+  return gsmWriteCore(command, GSM_CMD_TIMEOUT, true);
+}
+
+// Quiet, short-timeout signal read for the periodic status-bar update. This
+// is cosmetic only: a missed round returns GSM_SIG_NO_READING so the caller
+// keeps the last known value, and it never logs or blocks for the full
+// command timeout (which previously spat a "response timeout" error when a
+// poll collided with the modem finishing an SMS).
+uint8_t gsmPollSignal() {
+  if (gsmWriteCore(GSM_GET_SIGNAL_STRENGTH, GSM_POLL_TIMEOUT, false) <= 0) {
+    return GSM_SIG_NO_READING;
+  }
+  const char* csqPtr = strstr(gsm_rx_buffer, "+CSQ:");
+  if (csqPtr == NULL) return GSM_SIG_NO_READING;
+  uint8_t s = 0;
+  if (sscanf(csqPtr, "+CSQ: %hhu,", &s) == 1) {
+    if (s == 99 || s > 31) return 0;  // unknown / no signal
+    return s;
+  }
+  return GSM_SIG_NO_READING;
 }
 
 bool gsmWriteAndValidateResponse(const char* command, const char* response) {

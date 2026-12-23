@@ -44,9 +44,14 @@ void loop() {
     gsmStatus = 2;  // hand over GSM handling to the system
     sysInfoUpdate = true;
   } else if (gsmStatus == 2 && millis() - lastGsmPoll >= 5000) {
+    // Cosmetic status-bar refresh only: keep the last value on a missed
+    // round, and redraw only when the level actually changed.
     lastGsmPoll = millis();
-    gsmSigStrength = gsmGetSignalStrength();
-    sysInfoUpdate = true;
+    uint8_t sig = gsmPollSignal();
+    if (sig != GSM_SIG_NO_READING && sig != gsmSigStrength) {
+      gsmSigStrength = sig;
+      sysInfoUpdate = true;
+    }
   }
 
   if (gpsStatus) gpsRead();

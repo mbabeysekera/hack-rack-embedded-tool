@@ -153,6 +153,9 @@ void sysGPSHandler() {
     sysLogger(INFO, "GPS Enabled");
   } else if (gpsCommand == "DISABLE") {
     gpsStatus = 0;
+    busControl(BUS_DISABLE);  // cut the shared UART path to the GPS
+    currMode = SYS_MODE_DEFAULT;
+    sysInfoUpdate = true;
     sysLogger(INFO, "GPS Disabled");
   }
 }

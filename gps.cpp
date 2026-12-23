@@ -4,6 +4,7 @@
 static uint8_t nmeaFieldCounter = 0;
 static uint8_t arrayIdx = 0;
 static bool isNMEAString = false;
+static bool gpsNewSentence = false;  // set when a complete GPRMC is parsed
 static uint8_t parityCheck = 0x00;
 
 struct GPSAttributes {
@@ -34,6 +35,11 @@ void ingestGPSBytes(char byte) {
   if (byte == ',') {
     nmeaFieldCounter++;
     arrayIdx = 0;
+    // The comma after field 5 (longitude) means a GPRMC fix line is complete:
+    // both latitude (field 3) and longitude (field 5) have now been captured.
+    if (nmeaFieldCounter == 6 && isNMEAString) {
+      gpsNewSentence = true;
+    }
     return;
   }
   if (nmeaFieldCounter == 0) {
@@ -71,11 +77,16 @@ void gpsRead() {
   while (Serial2.available()) {
     ingestGPSBytes(Serial2.read());
   }
-  Serial.print(gpsAttr.nmeaIdf);
-  Serial.print(" ");
-  Serial.print(gpsAttr.latitude);
-  Serial.print(" ");
-  Serial.println(gpsAttr.longitude);
+  // Only emit once per freshly-parsed GPRMC line (~1 Hz) instead of on every
+  // loop pass, which otherwise floods the log with duplicate readings.
+  if (gpsNewSentence) {
+    gpsNewSentence = false;
+    Serial.print(gpsAttr.nmeaIdf);
+    Serial.print(" ");
+    Serial.print(gpsAttr.latitude);
+    Serial.print(" ");
+    Serial.println(gpsAttr.longitude);
+  }
 }
 
 

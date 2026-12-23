@@ -87,12 +87,13 @@ static void handleSave() {
   server.send(200, "text/html",
               F("<!DOCTYPE html><html><head><meta name='viewport' "
                 "content='width=device-width,initial-scale=1'>"
-                "<meta http-equiv='refresh' content='6;url=/'></head>"
+                "<meta http-equiv='refresh' content='10;url=/'></head>"
                 "<body style='font-family:sans-serif;background:#111;color:#eee;margin:16px'>"
-                "Saved. Connecting&hellip; the device screen shows the IP once joined."
+                "Saved. Connecting&hellip; this page returns to status in 10s "
+                "(the device screen also shows the IP once joined)."
                 "<br><br><a style='color:#6cf' href='/'>back</a></body></html>"));
   WiFi.begin(staSsid.c_str(), staPass.c_str());
-  sysLogger(INFO, "WiFi: creds saved, connecting");
+  sysLogger(INFO, "WiFi saved");
 }
 
 static void handleForget() {
@@ -108,7 +109,7 @@ static void handleForget() {
               F("<!DOCTYPE html><html><head><meta http-equiv='refresh' content='2;url=/'>"
                 "</head><body style='font-family:sans-serif;background:#111;color:#eee;margin:16px'>"
                 "Wi-Fi forgotten.</body></html>"));
-  sysLogger(WARN, "WiFi: credentials cleared");
+  sysLogger(WARN, "WiFi forgotten");
 }
 
 // Captive-portal catch-all: bounce any unknown host/path to the setup page.
@@ -117,19 +118,27 @@ static void handleNotFound() {
   server.send(302, "text/plain", "");
 }
 
+static uint32_t lastDiscLog = 0;
+
 static void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
   switch (event) {
-    case ARDUINO_EVENT_WIFI_STA_GOT_IP: {
+    case ARDUINO_EVENT_WIFI_STA_GOT_IP:
       wifiConnected = true;
       sysInfoUpdate = true;
-      sysLogger(INFO, (String("WiFi IP ") + WiFi.localIP().toString()).c_str());
+      sysLogger(INFO, (String("IP ") + WiFi.localIP().toString()).c_str());
       break;
-    }
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
       if (wifiConnected) {
         wifiConnected = false;
         sysInfoUpdate = true;
-        sysLogger(WARN, "WiFi STA dropped");
+      }
+      // Reason code tells us why a connect failed; rate-limited so the STA
+      // retry storm doesn't flood the TFT log.
+      if (millis() - lastDiscLog > 4000) {
+        lastDiscLog = millis();
+        char m[18];
+        snprintf(m, sizeof(m), "WiFi fail %u", info.wifi_sta_disconnected.reason);
+        sysLogger(WARN, m);
       }
       break;
     default:
@@ -141,7 +150,11 @@ void wifiPortalBegin() {
   WiFi.persistent(false);     // we manage credentials in our own NVS namespace
   WiFi.onEvent(onWifiEvent);
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS);
+  // Keep WiFi TX power low: this is a close-range local portal, and the lower
+  // current draw helps the shared 3.3 V rail cope with SIM800 + 3x nRF.
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  bool apOk = WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS);
+  sysLogger(apOk ? INFO : ERR, apOk ? "WiFi AP up" : "WiFi AP fail");
   dns.start(53, "*", WiFi.softAPIP());
 
   prefs.begin("wifi", true);  // read-only load of saved creds
@@ -151,9 +164,9 @@ void wifiPortalBegin() {
 
   if (staSsid.length()) {
     WiFi.begin(staSsid.c_str(), staPass.c_str());
-    sysLogger(INFO, "WiFi: connecting to saved net");
+    sysLogger(INFO, "WiFi connecting");
   } else {
-    sysLogger(INFO, "WiFi: portal Cygnuz-RFX-Setup");
+    sysLogger(INFO, "WiFi portal up");
   }
 
   server.on("/", handleRoot);
@@ -171,10 +184,11 @@ void wifiPortalLoop() {
 }
 
 void wifiPortalStatus() {
+  // Keep each log line short (the TFT log doesn't wrap): one value per line.
   if (WiFi.status() == WL_CONNECTED) {
-    sysLogger(INFO, (String("STA ") + WiFi.SSID() + " " + WiFi.localIP().toString()).c_str());
+    sysLogger(INFO, (String("STA ") + WiFi.localIP().toString()).c_str());
   } else {
-    sysLogger(WARN, "STA not connected");
+    sysLogger(WARN, "STA down");
   }
   sysLogger(INFO, (String("AP ") + WiFi.softAPIP().toString()).c_str());
 }
@@ -188,7 +202,7 @@ void wifiPortalForget() {
   WiFi.disconnect(false, true);
   wifiConnected = false;
   sysInfoUpdate = true;
-  sysLogger(WARN, "WiFi: credentials cleared");
+  sysLogger(WARN, "WiFi forgotten");
 }
 
 bool wifiPortalConnected() {

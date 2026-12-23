@@ -251,6 +251,6 @@ void sysWiFiHandler() {
   } else if (wifiCommand == "FORGET") {
     wifiPortalForget();
   } else {
-    sysLogger(WARN, "WiFi: STATUS|FORGET");
+    sysLogger(WARN, "WiFi bad cmd");
   }
 }

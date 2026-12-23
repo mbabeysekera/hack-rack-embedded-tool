@@ -44,5 +44,8 @@ void sysCmdHandler();
 void sysCmdExecutor();
 void sysGPSHandler();
 void sysGSMHandler();
+void sysNRFHandler();
+void sysBLEHandler();
+void sysWiFiHandler();
 
 #endif

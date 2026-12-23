@@ -11,8 +11,6 @@
 
 const uint8_t address[] = "node0";
 
-uint8_t counter = 0;
-
 void setup() {
   sysInit();
   sysDisplayInfo();
@@ -20,30 +18,42 @@ void setup() {
   gsmStopCommandEcho();
   gsmGetSIMStatus();
   gsmGetSignalStrength();
-  gsmEnableFlightMode();
+  gsmEnableFlightMode();  // start with the cellular RF off; GSM_ENABLE turns it on
 
   initNRFNodes(RF24_PA_MAX, 4);
   setNRFNetwork(address);
+  sysInfoUpdate = true;
 }
 
 void loop() {
+  static uint32_t lastGsmPoll = 0;
+
   sysCmdHandler();
-  if (sysInfoUpdate) sysInfo();
-  if (gpsStatus) gpsRead();
+
+  // When a carrier/sweep is running it owns the CPU: hop as fast as possible
+  // and skip the blocking UART work so coverage stays dense.
+  if (nrfCarrierActive()) {
+    nrfSweepStep();
+    if (sysInfoUpdate) sysInfo();
+    return;
+  }
+
+  // GSM state machine (non-blocking apart from the AT round-trips).
   if (gsmStatus == 1) {
     gsmEnableRadio();
-    gsmStatus = 2; // Handover GSM handling to the system
-  } else if (gsmStatus == 2) {
-    gsmSigStrength = gsmGetSignalStrength();
-    counter++;
-    if ( gsmSigStrength < 99 && gsmSigStrength > 0) {
+    gsmStatus = 2;  // hand over GSM handling to the system
+    sysInfoUpdate = true;
+  } else if (gsmStatus == 2 && millis() - lastGsmPoll >= 5000) {
+    // Cosmetic status-bar refresh only: keep the last value on a missed
+    // round, and redraw only when the level actually changed.
+    lastGsmPoll = millis();
+    uint8_t sig = gsmPollSignal();
+    if (sig != GSM_SIG_NO_READING && sig != gsmSigStrength) {
+      gsmSigStrength = sig;
       sysInfoUpdate = true;
     }
   }
-  if (counter == 10) {
-    gsmSendSMS("+94716629355", "test message");
-  }
-  // float payload = 0.02f;
-  // broadcastNRFData(&payload, sizeof(payload));
-  delay(1000);
+
+  if (gpsStatus) gpsRead();
+  if (sysInfoUpdate) sysInfo();
 }

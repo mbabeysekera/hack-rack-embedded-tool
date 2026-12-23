@@ -4,6 +4,7 @@
 static uint8_t nmeaFieldCounter = 0;
 static uint8_t arrayIdx = 0;
 static bool isNMEAString = false;
+static bool gpsNewSentence = false;  // set when a complete GPRMC is parsed
 static uint8_t parityCheck = 0x00;
 
 struct GPSAttributes {
@@ -34,6 +35,11 @@ void ingestGPSBytes(char byte) {
   if (byte == ',') {
     nmeaFieldCounter++;
     arrayIdx = 0;
+    // The comma after field 5 (longitude) means a GPRMC fix line is complete:
+    // both latitude (field 3) and longitude (field 5) have now been captured.
+    if (nmeaFieldCounter == 6 && isNMEAString) {
+      gpsNewSentence = true;
+    }
     return;
   }
   if (nmeaFieldCounter == 0) {
@@ -45,20 +51,20 @@ void ingestGPSBytes(char byte) {
     return;
   }
   if (nmeaFieldCounter == 3 && isNMEAString == true) {
-    gpsAttr.latitude[arrayIdx] = byte;
-    arrayIdx++;
-    gpsAttr.latitude[arrayIdx] = '\0';
-    if (arrayIdx == sizeof(gpsAttr.latitude)) {
-      arrayIdx = 0;
+    // Keep one slot for the NUL terminator: valid data indices are
+    // 0 .. sizeof-2, so the terminator write at [arrayIdx] stays in bounds.
+    if (arrayIdx < sizeof(gpsAttr.latitude) - 1) {
+      gpsAttr.latitude[arrayIdx] = byte;
+      arrayIdx++;
+      gpsAttr.latitude[arrayIdx] = '\0';
     }
     return;
   }
   if (nmeaFieldCounter == 5 && isNMEAString == true) {
-    gpsAttr.longitude[arrayIdx] = byte;
-    arrayIdx++;
-    gpsAttr.longitude[arrayIdx] = '\0';
-    if (arrayIdx == sizeof(gpsAttr.longitude)) {
-      arrayIdx = 0;
+    if (arrayIdx < sizeof(gpsAttr.longitude) - 1) {
+      gpsAttr.longitude[arrayIdx] = byte;
+      arrayIdx++;
+      gpsAttr.longitude[arrayIdx] = '\0';
     }
     return;
   }
@@ -71,11 +77,16 @@ void gpsRead() {
   while (Serial2.available()) {
     ingestGPSBytes(Serial2.read());
   }
-  Serial.print(gpsAttr.nmeaIdf);
-  Serial.print(" ");
-  Serial.print(gpsAttr.latitude);
-  Serial.print(" ");
-  Serial.println(gpsAttr.longitude);
+  // Only emit once per freshly-parsed GPRMC line (~1 Hz) instead of on every
+  // loop pass, which otherwise floods the log with duplicate readings.
+  if (gpsNewSentence) {
+    gpsNewSentence = false;
+    Serial.print(gpsAttr.nmeaIdf);
+    Serial.print(" ");
+    Serial.print(gpsAttr.latitude);
+    Serial.print(" ");
+    Serial.println(gpsAttr.longitude);
+  }
 }
 
 

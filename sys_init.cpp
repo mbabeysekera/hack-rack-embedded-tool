@@ -1,4 +1,7 @@
 #include "sys_init.h"
+#include "gps.h"
+#include "gsm.h"
+#include "nrf_node.h"
 
 static uint8_t displayLinesCounter = 68;
 
@@ -133,12 +136,13 @@ void sysCmdExecutor() {
   } else if (cmdToExec.startsWith("GSM_")) {
     sysGSMHandler();
   } else if (cmdToExec.startsWith("NRF_")) {
-
+    sysNRFHandler();
   } else if (cmdToExec.startsWith("WiFi_")) {
-
+    sysWiFiHandler();
   } else if (cmdToExec.startsWith("BLE_")) {
-
+    sysBLEHandler();
   } else {
+    sysLogger(WARN, "Unknown command");
   }
 }
 
@@ -149,6 +153,9 @@ void sysGPSHandler() {
     sysLogger(INFO, "GPS Enabled");
   } else if (gpsCommand == "DISABLE") {
     gpsStatus = 0;
+    busControl(BUS_DISABLE);  // cut the shared UART path to the GPS
+    currMode = SYS_MODE_DEFAULT;
+    sysInfoUpdate = true;
     sysLogger(INFO, "GPS Disabled");
   }
 }
@@ -156,10 +163,87 @@ void sysGPSHandler() {
 void sysGSMHandler() {
   String gsmCommand = cmdToExec.substring(4);
   if (gsmCommand == "ENABLE") {
-    gsmStatus = 1;
+    gsmStatus = 1;  // loop() turns the radio on and advances to state 2
+    currMode = SYS_MODE_GSM;
+    sysInfoUpdate = true;
     sysLogger(INFO, "GSM Enabled");
   } else if (gsmCommand == "DISABLE") {
     gsmStatus = 0;
+    gsmEnableFlightMode();
+    currMode = SYS_MODE_DEFAULT;
+    sysInfoUpdate = true;
     sysLogger(INFO, "GSM Disabled");
+  } else if (gsmCommand == "SIG") {
+    gsmSigStrength = gsmGetSignalStrength();
+    sysInfoUpdate = true;
+  } else if (gsmCommand == "REG") {
+    gsmWaitForNetwork(GSM_REG_TIMEOUT);
+  } else if (gsmCommand.startsWith("SMS=")) {
+    // Format: GSM_SMS=<number> <message...>  (number has no spaces)
+    String rest = gsmCommand.substring(4);
+    rest.trim();
+    int sp = rest.indexOf(' ');
+    if (sp < 0) {
+      sysLogger(ERR, "SMS: need num + msg");
+      return;
+    }
+    String number = rest.substring(0, sp);
+    String message = rest.substring(sp + 1);
+    gsmSendSMS(number.c_str(), message.c_str());
+  } else if (gsmCommand.startsWith("AT=")) {
+    // Raw AT passthrough to the SIM800 for live debugging; the response is
+    // echoed to the PC serial by gsmWrite().
+    String raw = gsmCommand.substring(3);
+    gsmWrite(raw.c_str());
+  } else {
+    sysLogger(WARN, "GSM: unknown cmd");
   }
+}
+
+void sysNRFHandler() {
+  String nrfCommand = cmdToExec.substring(4);
+  if (nrfCommand == "TX") {
+    float payload = 0.02f;
+    bool ok = broadcastNRFData(&payload, sizeof(payload));
+    sysLogger(ok ? INFO : ERR, ok ? "NRF TX ok" : "NRF TX fail");
+  } else if (nrfCommand.startsWith("CARRIER=")) {
+    uint8_t ch = (uint8_t)nrfCommand.substring(8).toInt();
+    nrfStartCarrier(ch);
+    currMode = SYS_MODE_RF_TX;
+    sysInfoUpdate = true;
+  } else if (nrfCommand == "STOP") {
+    nrfStopCarrier();
+    currMode = SYS_MODE_DEFAULT;
+    sysInfoUpdate = true;
+  } else {
+    sysLogger(WARN, "NRF: unknown cmd");
+  }
+}
+
+void sysBLEHandler() {
+  String bleCommand = cmdToExec.substring(4);
+  if (bleCommand == "SWEEP") {
+    nrfStartSweep();
+    currMode = SYS_MODE_BLE_JAMMER;
+    sysInfoUpdate = true;
+  } else if (bleCommand == "ADV") {
+    nrfStartBleAdv();
+    currMode = SYS_MODE_BLE_JAMMER;
+    sysInfoUpdate = true;
+  } else if (bleCommand == "STOP") {
+    nrfStopCarrier();
+    currMode = SYS_MODE_DEFAULT;
+    sysInfoUpdate = true;
+  } else {
+    sysLogger(WARN, "BLE: unknown cmd");
+  }
+}
+
+void sysWiFiHandler() {
+  // Out of scope for this learning build: a working 2.4 GHz Wi-Fi "jammer"
+  // on the ESP32 means flooding 802.11 deauth frames at other people's
+  // networks -- a targeted protocol denial-of-service, not the physical-
+  // layer carrier behaviour this project is for. Left unimplemented on
+  // purpose.
+  sysLogger(WARN, "WiFi mode: out of scope");
 }

@@ -55,10 +55,27 @@ AT+CMD=GSM_AT=AT+CREG?
 |------|------|
 | `AT+CMD=NRF_TX` | Sends one test payload via `radio_02` (ok/fail logged) |
 | `AT+CMD=NRF_CARRIER=<ch>` | Single static carrier on `radio_02`, channel `0`–`80` |
-| `AT+CMD=NRF_STOP` | Stops the carrier, radios back to standby |
+| `AT+CMD=NRF_SCAN` | Passive 2.4 GHz spectrum scan (RX only, radiates nothing) |
+| `AT+CMD=NRF_STOP` | Stops the carrier **or** the scan, radios back to standby |
 
 > nRF channel number maps to frequency as `freqMHz = 2400 + ch`.
 > e.g. `AT+CMD=NRF_CARRIER=26` = 2426 MHz.
+
+### Spectrum analyzer (`NRF_SCAN`)
+
+A receive-only energy scan of the whole band (nRF ch `0`–`125` = 2400–2525 MHz).
+All three radios scan a third of the band each and read the Received Power
+Detector (signal `> -64 dBm`) per channel; hits accumulate over a frame.
+
+- **TFT:** live bar graph in the bottom panel (green → yellow → red by energy),
+  a peak-frequency readout (`pk <MHz>M`, or `quiet`), and faint markers at
+  Wi-Fi channels 1 / 6 / 11.
+- **Serial:** one histogram line per frame, `spec ` followed by one hex digit
+  (`0`–`F`) per channel from 2400 MHz upward.
+- It transmits nothing, so it is always safe to run. `NRF_STOP` ends it and
+  restores the log panel. Scan and the TX carrier/jammer are mutually exclusive.
+- Tunables in `nrf_node.h`: `NRF_SCAN_LOW` / `NRF_SCAN_HIGH` (range),
+  `NRF_SCAN_DWELL_US` (per-channel listen), `NRF_SCAN_FRAME` (sweeps per frame).
 
 ## BLE / 2.4 GHz — 3 radios
 

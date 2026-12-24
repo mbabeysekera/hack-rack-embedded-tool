@@ -58,6 +58,7 @@ void sysInfo() {
     case 3: sysMode = "GSM Transceiver"; break;
     case 4: sysMode = "WiFi Jammer"; break;
     case 5: sysMode = "BLE Jammer"; break;
+    case 6: sysMode = "NRF Spectrum"; break;
   }
   tft.setTextSize(1);
   tft.setCursor(2, 2);
@@ -107,6 +108,59 @@ void sysLogger(LogType type, const char* message) {
     case INFO: sysLogFormatter(ST7735_GREEN, "info: ", message); break;
     case WARN: sysLogFormatter(ST7735_YELLOW, "warn: ", message); break;
     case ERR: sysLogFormatter(ST7735_RED, "err: ", message); break;
+  }
+}
+
+// Clear the bottom panel and rewind the log cursor to the top of it. Used
+// when a full-panel view (e.g. the spectrum plot) hands control back.
+void sysLogReset() {
+  displayLinesCounter = 68;
+  tft.fillRect(1, 67, 158, 60, ST7735_BLUE);
+  tft.setCursor(2, displayLinesCounter);
+  tft.setTextSize(1);
+}
+
+// Draw a live spectrum bar graph across the bottom panel. counts[low..high]
+// hold the per-channel RPD hit tally for this frame; frameMax is full scale.
+void sysSpectrumRender(const uint8_t* counts, uint8_t low, uint8_t high, uint8_t frameMax) {
+  const int16_t PX = 1, PY = 67, PW = 158, PH = 60;
+  const int16_t base = PY + PH - 1;      // baseline (bottom of the bars)
+  const int16_t barMax = PH - 10;        // leave the top row for the label
+  const uint16_t span = (uint16_t)(high - low + 1);
+
+  tft.fillRect(PX, PY, PW, PH, ST7735_BLACK);
+
+  // Faint markers at Wi-Fi channels 1 / 6 / 11 (nRF ch 12 / 37 / 62).
+  const uint8_t wifiCh[3] = { 12, 37, 62 };
+  for (uint8_t m = 0; m < 3; m++) {
+    if (wifiCh[m] < low || wifiCh[m] > high) continue;
+    int16_t x = PX + (int16_t)((uint32_t)(wifiCh[m] - low) * PW / span);
+    tft.drawFastVLine(x, base - barMax, barMax, 0x2104);  // dim grey
+  }
+
+  uint8_t peakVal = 0, peakCh = low;
+  for (uint16_t i = 0; i < span; i++) {
+    uint8_t v = counts[low + i];
+    if (v > peakVal) { peakVal = v; peakCh = (uint8_t)(low + i); }
+    int16_t h = frameMax ? (int16_t)((uint32_t)v * barMax / frameMax) : 0;
+    if (h <= 0) continue;
+    int16_t x = PX + (int16_t)((uint32_t)i * PW / span);
+    uint16_t color = (h > barMax * 2 / 3) ? ST7735_RED
+                   : (h > barMax / 3)     ? ST7735_YELLOW
+                                          : ST7735_GREEN;
+    tft.drawFastVLine(x, base - h, h, color);
+  }
+
+  // Peak-frequency readout on the reserved top row of the panel.
+  tft.setTextSize(1);
+  tft.setTextColor(ST7735_WHITE);
+  tft.setCursor(2, PY + 1);
+  if (peakVal == 0) {
+    tft.print("quiet");
+  } else {
+    tft.print("pk ");
+    tft.print(2400 + peakCh);  // channel -> MHz
+    tft.print("M");
   }
 }
 
@@ -212,8 +266,13 @@ void sysNRFHandler() {
     nrfStartCarrier(ch);
     currMode = SYS_MODE_RF_TX;
     sysInfoUpdate = true;
+  } else if (nrfCommand == "SCAN") {
+    nrfScanStart();  // passive RX energy scan of the 2.4 GHz band
+    currMode = SYS_MODE_SPECTRUM;
+    sysInfoUpdate = true;
   } else if (nrfCommand == "STOP") {
-    nrfStopCarrier();
+    if (nrfScanActive()) nrfScanStop();
+    else nrfStopCarrier();
     currMode = SYS_MODE_DEFAULT;
     sysInfoUpdate = true;
   } else {

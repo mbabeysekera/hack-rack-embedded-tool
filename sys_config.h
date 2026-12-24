@@ -29,6 +29,7 @@
 #define SYS_MODE_GSM          3
 #define SYS_MODE_WIFI_JAMMER  4
 #define SYS_MODE_BLE_JAMMER   5
+#define SYS_MODE_SPECTRUM     6
 
 #define SDA_PIN 21
 #define SCL_PIN 22

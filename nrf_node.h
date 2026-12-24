@@ -53,11 +53,32 @@
 #define NRF_SWEEP_DWELL_MS 3
 #endif
 
+// --- passive spectrum scan (RX, no transmission) ------------------------
+// Scan the whole nRF24L01+ channel range 0..125 (2400..2525 MHz). This
+// covers every Wi-Fi channel (1..13 => nRF 12..72) and all of BLE.
+#define NRF_SCAN_LOW   0
+#define NRF_SCAN_HIGH  125
+#define NRF_SCAN_SPAN  (NRF_SCAN_HIGH - NRF_SCAN_LOW + 1)  // 126 channels
+#define NRF_SCAN_BAND  (NRF_SCAN_SPAN / 3)                 // per-radio sub-band
+
+// How long each channel is listened to before reading the RPD flag. Must
+// exceed the PLL settle (~130us) so the detector has a valid reading.
+#ifndef NRF_SCAN_DWELL_US
+#define NRF_SCAN_DWELL_US 140
+#endif
+
+// Sweeps accumulated before a frame is drawn/printed; also the bar full-scale.
+// Lower = snappier live graph (fewer samples per channel), higher = smoother.
+#ifndef NRF_SCAN_FRAME
+#define NRF_SCAN_FRAME 16
+#endif
+
 typedef enum {
   NRF_MODE_IDLE    = 0,  // radios initialised, not transmitting a carrier
   NRF_MODE_SWEEP   = 1,  // all 3 radios sweeping contiguous sub-bands
   NRF_MODE_BLE_ADV = 2,  // 3 radios parked on BLE adv channels 37/38/39
   NRF_MODE_CARRIER = 3,  // single radio (radio_02) static carrier
+  NRF_MODE_SCAN    = 4,  // 3 radios passively scanning the band (RX only)
 } NrfCarrierMode;
 
 extern RF24 radio_01;
@@ -76,7 +97,14 @@ void nrfStartBleAdv();             // 3 radios parked on BLE adv 37/38/39
 void nrfStartCarrier(uint8_t ch);  // single radio_02 static carrier on ch
 void nrfSweepStep();               // advance one hop (no-op unless sweeping)
 void nrfStopCarrier();             // stop all carriers, return radios to standby
-bool nrfCarrierActive();           // true while any carrier mode is running
+bool nrfCarrierActive();           // true while any TX carrier mode is running
+
+// --- passive spectrum scan ----------------------------------------------
+void nrfScanStart();               // 3 radios, RX-only energy scan of the band
+void nrfScanStep();                // sample one offset (no-op unless scanning)
+void nrfScanStop();                // stop scan, restore TX radio state
+bool nrfScanActive();              // true while the passive scan is running
+
 NrfCarrierMode nrfGetMode();
 
 #endif

@@ -215,7 +215,104 @@ void nrfStopCarrier() {
 }
 
 bool nrfCarrierActive() {
-  return nrfCarrierMode != NRF_MODE_IDLE;
+  // TX carrier modes only -- the passive scan (RX) is reported separately so
+  // the main loop can keep servicing UART/Wi-Fi while scanning.
+  return nrfCarrierMode == NRF_MODE_SWEEP
+      || nrfCarrierMode == NRF_MODE_BLE_ADV
+      || nrfCarrierMode == NRF_MODE_CARRIER;
+}
+
+// ========================================================================
+// Passive 2.4 GHz spectrum scan (RX only, radiates nothing)
+// ------------------------------------------------------------------------
+// Each radio is tuned to a channel, put into RX for a short dwell, then the
+// Received Power Detector (RPD) flag is read: it latches when the band held
+// a signal stronger than ~ -64 dBm. Accumulating that flag per channel over
+// many sweeps builds an energy histogram of the whole 2.4 GHz band -- the
+// classic "poor man's scanner", here split across all 3 radios so one tick
+// samples three channels at once and a full frame lands ~3x faster.
+// ========================================================================
+
+static uint8_t scanCounts[NRF_SCAN_SPAN];  // RPD hits per channel this frame
+static uint8_t scanOffset = 0;             // 0..NRF_SCAN_BAND-1 within sub-band
+static uint8_t scanSweeps = 0;             // completed sweeps in this frame
+
+void nrfScanStart() {
+  if (!nrfReady) {
+    sysLogger(ERR, "NRF not ready");
+    return;
+  }
+  // A TX carrier and the RX scan share the radios -- never both at once.
+  if (nrfCarrierActive()) nrfStopCarrier();
+
+  // RX config: no auto-ack/CRC handshakes, we only want raw band energy.
+  RF24* r[3] = { &radio_01, &radio_02, &radio_03 };
+  for (uint8_t i = 0; i < 3; i++) {
+    r[i]->powerUp();
+    r[i]->setAutoAck(false);
+    r[i]->setDataRate(RF24_1MBPS);
+    r[i]->startListening();
+    r[i]->stopListening();
+  }
+  memset(scanCounts, 0, sizeof(scanCounts));
+  scanOffset = 0;
+  scanSweeps = 0;
+  nrfCarrierMode = NRF_MODE_SCAN;
+  sysLogger(WARN, "NRF scan ON");
+}
+
+void nrfScanStep() {
+  if (nrfCarrierMode != NRF_MODE_SCAN) return;
+
+  // One offset = one channel in each of the three sub-bands, sampled together.
+  uint8_t ch[3] = {
+    (uint8_t)(NRF_SCAN_LOW + 0 * NRF_SCAN_BAND + scanOffset),
+    (uint8_t)(NRF_SCAN_LOW + 1 * NRF_SCAN_BAND + scanOffset),
+    (uint8_t)(NRF_SCAN_LOW + 2 * NRF_SCAN_BAND + scanOffset),
+  };
+  RF24* r[3] = { &radio_01, &radio_02, &radio_03 };
+  for (uint8_t i = 0; i < 3; i++) {
+    r[i]->setChannel(ch[i]);
+    r[i]->startListening();
+  }
+  delayMicroseconds(NRF_SCAN_DWELL_US);
+  for (uint8_t i = 0; i < 3; i++) {
+    r[i]->stopListening();
+    if (ch[i] <= NRF_SCAN_HIGH && r[i]->testRPD()) scanCounts[ch[i]]++;
+  }
+
+  if (++scanOffset < NRF_SCAN_BAND) return;
+  scanOffset = 0;
+
+  if (++scanSweeps < NRF_SCAN_FRAME) return;
+  // Frame complete: render to TFT, stream one histogram line, start fresh.
+  sysSpectrumRender(scanCounts, NRF_SCAN_LOW, NRF_SCAN_HIGH, NRF_SCAN_FRAME);
+  Serial.print("spec ");
+  for (uint16_t c = NRF_SCAN_LOW; c <= NRF_SCAN_HIGH; c++) {
+    uint8_t v = scanCounts[c];
+    Serial.print((char)(v > 15 ? 'F' : (v < 10 ? '0' + v : 'A' + v - 10)));
+  }
+  Serial.println();
+  memset(scanCounts, 0, sizeof(scanCounts));
+  scanSweeps = 0;
+}
+
+void nrfScanStop() {
+  if (nrfCarrierMode != NRF_MODE_SCAN) return;
+  RF24* r[3] = { &radio_01, &radio_02, &radio_03 };
+  for (uint8_t i = 0; i < 3; i++) {
+    r[i]->stopListening();
+    r[i]->setAutoAck(true);  // restore the TX/broadcast default
+  }
+  radio_01.ce(LOW);
+  radio_03.ce(LOW);  // back to init's "radio_02 active" standby layout
+  nrfCarrierMode = NRF_MODE_IDLE;
+  sysLogReset();     // hand the bottom panel back to the logger
+  sysLogger(INFO, "NRF scan OFF");
+}
+
+bool nrfScanActive() {
+  return nrfCarrierMode == NRF_MODE_SCAN;
 }
 
 NrfCarrierMode nrfGetMode() {

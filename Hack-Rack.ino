@@ -41,6 +41,14 @@ void loop() {
     return;  // jamming also kills our own Wi-Fi link, so the portal is idle here
   }
 
+  // Passive spectrum scan owns the display panel; sample one offset per pass
+  // and keep serving serial so NRF_STOP stays responsive.
+  if (nrfScanActive()) {
+    nrfScanStep();
+    if (sysInfoUpdate) sysInfo();
+    return;
+  }
+
   wifiPortalLoop();  // service captive-DNS + HTTP (only when not jamming)
 
   // GSM state machine (non-blocking apart from the AT round-trips).

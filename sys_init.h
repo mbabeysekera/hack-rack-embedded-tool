@@ -40,6 +40,8 @@ void sysInfo();
 void sysMessagePrint(uint16_t color, const char* message);
 void sysLogFormatter(uint16_t color, const char* messageType, const char* message);
 void sysLogger(LogType type, const char* message);
+void sysLogReset();
+void sysSpectrumRender(const uint8_t* counts, uint8_t low, uint8_t high, uint8_t frameMax);
 void sysCmdHandler();
 void sysCmdExecutor();
 void sysGPSHandler();

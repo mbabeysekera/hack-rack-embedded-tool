@@ -4,13 +4,17 @@
 static uint8_t nmeaFieldCounter = 0;
 static uint8_t arrayIdx = 0;
 static bool isNMEAString = false;
-static bool gpsNewSentence = false;  // set when a complete GPRMC is parsed
+static bool gpsNewSentence = false;  // set when a complete GPRMC is parsed (print)
+static bool gpsFixFresh = false;     // same event, consumed independently by geofence
 static uint8_t parityCheck = 0x00;
 
 struct GPSAttributes {
   char nmeaIdf[6];
   char latitude[15];
   char longitude[15];
+  char status;  // GPRMC field 2: 'A' = valid fix, 'V' = void
+  char ns;      // field 4: 'N' / 'S'
+  char ew;      // field 6: 'E' / 'W'
 };
 
 static GPSAttributes gpsAttr;
@@ -27,6 +31,9 @@ void ingestGPSBytes(char byte) {
     memset(gpsAttr.nmeaIdf, 0, sizeof(gpsAttr.nmeaIdf));
     memset(gpsAttr.latitude, 0, sizeof(gpsAttr.latitude));
     memset(gpsAttr.longitude, 0, sizeof(gpsAttr.longitude));
+    gpsAttr.status = 0;
+    gpsAttr.ns = 0;
+    gpsAttr.ew = 0;
     nmeaFieldCounter = 0;
     arrayIdx = 0;
     isNMEAString = false;
@@ -35,10 +42,11 @@ void ingestGPSBytes(char byte) {
   if (byte == ',') {
     nmeaFieldCounter++;
     arrayIdx = 0;
-    // The comma after field 5 (longitude) means a GPRMC fix line is complete:
-    // both latitude (field 3) and longitude (field 5) have now been captured.
-    if (nmeaFieldCounter == 6 && isNMEAString) {
+    // The comma after field 6 (E/W) means a GPRMC fix line is complete: status,
+    // latitude, N/S, longitude and E/W have all now been captured.
+    if (nmeaFieldCounter == 7 && isNMEAString) {
       gpsNewSentence = true;
+      gpsFixFresh = true;
     }
     return;
   }
@@ -48,6 +56,18 @@ void ingestGPSBytes(char byte) {
     if (arrayIdx == 5 && strstr(gpsAttr.nmeaIdf, "GPRMC") != NULL) {
       isNMEAString = true;
     }
+    return;
+  }
+  if (nmeaFieldCounter == 2 && isNMEAString == true) {
+    gpsAttr.status = byte;  // single char 'A'/'V'
+    return;
+  }
+  if (nmeaFieldCounter == 4 && isNMEAString == true) {
+    gpsAttr.ns = byte;      // single char 'N'/'S'
+    return;
+  }
+  if (nmeaFieldCounter == 6 && isNMEAString == true) {
+    gpsAttr.ew = byte;      // single char 'E'/'W'
     return;
   }
   if (nmeaFieldCounter == 3 && isNMEAString == true) {
@@ -87,6 +107,39 @@ void gpsRead() {
     Serial.print(" ");
     Serial.println(gpsAttr.longitude);
   }
+}
+
+// Convert an NMEA ddmm.mmmm / dddmm.mmmm string to decimal degrees. The whole
+// degrees are everything left of the last two digits before the decimal point;
+// the rest are minutes. Works for both lat (dd) and lon (ddd) widths.
+static double nmeaToDeg(const char* s) {
+  double v = atof(s);
+  int deg = (int)(v / 100.0);
+  double minutes = v - (deg * 100.0);
+  return deg + minutes / 60.0;
+}
+
+bool gpsHasValidFix() {
+  return gpsAttr.status == 'A';
+}
+
+bool gpsGetLatLon(double* lat, double* lon) {
+  if (gpsAttr.status != 'A') return false;
+  double la = nmeaToDeg(gpsAttr.latitude);
+  double lo = nmeaToDeg(gpsAttr.longitude);
+  if (gpsAttr.ns == 'S') la = -la;
+  if (gpsAttr.ew == 'W') lo = -lo;
+  *lat = la;
+  *lon = lo;
+  return true;
+}
+
+bool gpsNewFixReady() {
+  return gpsFixFresh;
+}
+
+void gpsConsumeNewFix() {
+  gpsFixFresh = false;
 }
 
 

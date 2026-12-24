@@ -3,6 +3,7 @@
 #include "gsm.h"
 #include "nrf_node.h"
 #include "wifi_portal.h"
+#include "geofence.h"
 
 static uint8_t displayLinesCounter = 68;
 
@@ -196,6 +197,8 @@ void sysCmdExecutor() {
     sysWiFiHandler();
   } else if (cmdToExec.startsWith("BLE_")) {
     sysBLEHandler();
+  } else if (cmdToExec.startsWith("GEO_")) {
+    sysGEOHandler();
   } else {
     sysLogger(WARN, "Unknown command");
   }
@@ -311,5 +314,38 @@ void sysWiFiHandler() {
     wifiPortalForget();
   } else {
     sysLogger(WARN, "WiFi bad cmd");
+  }
+}
+
+void sysGEOHandler() {
+  // Geofence control. Centre comes from the live fix (GEO_SET) or is typed in
+  // (GEO_SETLL=lat,lon); arming needs a centre, a phone and GPS enabled.
+  String geoCommand = cmdToExec.substring(4);  // strip "GEO_"
+  if (geoCommand == "SET") {
+    geoSetCenterHere();
+  } else if (geoCommand.startsWith("SETLL=")) {
+    String rest = geoCommand.substring(6);
+    int comma = rest.indexOf(',');
+    if (comma < 0) {
+      sysLogger(ERR, "GEO need lat,lon");
+      return;
+    }
+    double lat = rest.substring(0, comma).toDouble();
+    double lon = rest.substring(comma + 1).toDouble();
+    geoSetCenter(lat, lon);
+  } else if (geoCommand.startsWith("RADIUS=")) {
+    geoSetRadius((uint32_t)geoCommand.substring(7).toInt());
+  } else if (geoCommand.startsWith("PHONE=")) {
+    String num = geoCommand.substring(6);
+    num.trim();
+    geoSetPhone(num.c_str());
+  } else if (geoCommand == "ARM") {
+    geoArm();
+  } else if (geoCommand == "DISARM") {
+    geoDisarm();
+  } else if (geoCommand == "STATUS") {
+    geoStatus();
+  } else {
+    sysLogger(WARN, "GEO bad cmd");
   }
 }

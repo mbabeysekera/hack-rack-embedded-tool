@@ -9,6 +9,7 @@
 #include "gsm.h"
 #include "nrf_node.h"
 #include "wifi_portal.h"
+#include "geofence.h"
 
 const uint8_t address[] = "node0";
 
@@ -25,6 +26,7 @@ void setup() {
   setNRFNetwork(address);
 
   wifiPortalBegin();  // setup AP + connect to saved network + serve config page
+  geoBegin();         // load saved geofence settings from NVS
   sysInfoUpdate = true;
 }
 
@@ -68,5 +70,6 @@ void loop() {
   }
 
   if (gpsStatus) gpsRead();
+  geoLoop();  // check the latest fix against the fence (no-op unless armed)
   if (sysInfoUpdate) sysInfo();
 }

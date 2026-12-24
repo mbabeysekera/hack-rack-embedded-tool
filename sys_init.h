@@ -49,5 +49,6 @@ void sysGSMHandler();
 void sysNRFHandler();
 void sysBLEHandler();
 void sysWiFiHandler();
+void sysGEOHandler();
 
 #endif

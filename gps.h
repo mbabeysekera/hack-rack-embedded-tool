@@ -14,4 +14,10 @@ void gpsWrite(const char* command);
 void ingestGPSBytes(char byte);
 void gpsRead();
 
+// --- fix access for consumers (e.g. geofence) ---------------------------
+bool gpsHasValidFix();                       // last GPRMC status was 'A'
+bool gpsGetLatLon(double* lat, double* lon); // signed decimal degrees; false if no fix
+bool gpsNewFixReady();                       // a GPRMC completed since last consume
+void gpsConsumeNewFix();                      // clear the "new fix" flag
+
 #endif

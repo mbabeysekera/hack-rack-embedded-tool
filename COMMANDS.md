@@ -34,7 +34,7 @@ Unrecognized input logs `Unknown command`. Each accepted command echoes `OK`.
 **Examples**
 
 ```
-AT+CMD=GSM_SMS=+94716629355 hello world
+AT+CMD=GSM_SMS=+94XXXXXXXXX hello world
 AT+CMD=GSM_AT=AT+CSQ
 AT+CMD=GSM_AT=AT+CREG?
 ```
@@ -48,6 +48,44 @@ AT+CMD=GSM_AT=AT+CREG?
 |------|------|
 | `AT+CMD=GPS_ENABLE` | Starts reading; logs one `GPRMC <lat> <lon>` line per fix (~1 Hz) |
 | `AT+CMD=GPS_DISABLE` | Stops reading, UART bus cut |
+
+## Geofence (GPS + GSM)
+
+Watches the live GPS fix against a saved centre + radius and sends an SMS on
+**every boundary crossing — both leaving and returning**. All settings persist
+in NVS (namespace `geo`), so they survive a reboot.
+
+| Send | Does |
+|------|------|
+| `AT+CMD=GEO_SET` | Set the fence centre to the **current** GPS fix (needs a valid fix) |
+| `AT+CMD=GEO_SETLL=<lat>,<lon>` | Set the centre to explicit decimal degrees |
+| `AT+CMD=GEO_RADIUS=<metres>` | Set the fence radius (default `100`) |
+| `AT+CMD=GEO_PHONE=<number>` | Set the alert recipient (e.g. `+94XXXXXXXXX`) |
+| `AT+CMD=GEO_ARM` | Start watching (needs centre + phone set **and** GPS enabled) |
+| `AT+CMD=GEO_DISARM` | Stop watching |
+| `AT+CMD=GEO_STATUS` | Logs armed state; full detail (centre/radius/phone/distance) to serial |
+
+**Typical setup**
+
+```
+AT+CMD=GPS_ENABLE
+AT+CMD=GEO_SET
+AT+CMD=GEO_RADIUS=200
+AT+CMD=GEO_PHONE=+94XXXXXXXXX
+AT+CMD=GEO_ARM
+```
+
+> The alert SMS contains the coordinates and a Google Maps link, e.g.
+> `Cygnuz RFX: LEFT zone. <lat>,<lon> https://maps.google.com/?q=<lat>,<lon>`.
+>
+> - Distance is a haversine great-circle calculation; `GEO_HYST_M` (15 m) of
+>   hysteresis stops a point sitting on the boundary from flapping, and alerts
+>   are rate-limited to one per `GEO_MIN_ALERT_MS` (20 s).
+> - The **first** fix after arming only sets the inside/outside baseline — it
+>   never alerts. Alerts fire on later crossings.
+> - Sending an alert powers the GSM radio up and waits for registration, so the
+>   first alert can take a few seconds. GPS is read only when a valid (`A`) fix
+>   is present, so no fix means no false alerts.
 
 ## nRF24 — single radio / TX
 

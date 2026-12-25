@@ -153,8 +153,8 @@ The device hosts a Wi-Fi setup page so no SSID/password is hard-coded.
 
 ## Notes
 
-- `NRF_STOP` and `BLE_STOP` call the same stop routine, so either one ends any
-  active carrier or sweep.
+- `NRF_STOP` and `BLE_STOP` both stop any active carrier or sweep; `NRF_STOP`
+  additionally ends a running `NRF_SCAN` (`BLE_STOP` does not).
 - `BLE_ADV`, `BLE_SWEEP` and `NRF_CARRIER` key real transmitters and stay on
   until you send a stop command — the firmware does **not** auto-stop them.
 - A constant carrier is unmodulated RF energy and disrupts shared 2.4 GHz
